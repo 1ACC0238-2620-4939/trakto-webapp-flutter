@@ -1,0 +1,239 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:trakto_route_flutter/core/presentation/widgets/panel.dart';
+import 'package:trakto_route_flutter/core/presentation/widgets/primary_button.dart';
+import 'package:trakto_route_flutter/core/presentation/widgets/secondary_text.dart';
+import 'package:trakto_route_flutter/core/presentation/widgets/trakto_page.dart';
+import 'package:trakto_route_flutter/features/client/data/client_api_service.dart';
+import 'package:trakto_route_flutter/features/client/data/client_models.dart';
+
+class ClientAuthScreen extends StatefulWidget {
+  const ClientAuthScreen({
+    super.key,
+    required this.api,
+    required this.onAuthenticated,
+  });
+
+  final ClientApiService api;
+  final ValueChanged<ClientSession> onAuthenticated;
+
+  @override
+  State<ClientAuthScreen> createState() => _ClientAuthScreenState();
+}
+
+class _ClientAuthScreenState extends State<ClientAuthScreen> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _orgController = TextEditingController(text: 'Logística Andina SAC');
+  late final TextEditingController _urlController;
+
+  bool _isRegister = false;
+  bool _showServer = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController(text: widget.api.baseUrl);
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
+    _orgController.dispose();
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  bool get _isLocalServer {
+    final u = widget.api.baseUrl;
+    return u.contains('10.0.2.2') ||
+        u.contains('127.0.0.1') ||
+        u.contains('localhost');
+  }
+
+  Future<void> _submitCredentials() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final session = _isRegister
+          ? await widget.api.signUp(
+              email: _emailController.text,
+              password: _passwordController.text,
+              fullName: _nameController.text,
+              organizationName: _orgController.text,
+            )
+          : await widget.api.signIn(
+              _emailController.text,
+              _passwordController.text,
+            );
+      if (!mounted) return;
+      widget.onAuthenticated(session);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitDemoPin(String pin) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final session = await widget.api.demoPin(pin);
+      if (!mounted) return;
+      widget.onAuthenticated(session);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Trakto Client · Clientes')),
+      body: TraktoPage(
+        'Seguimiento de envíos',
+        'Portal exclusivo para empresas clientes: consulta tus despachos, mapa en vivo e incidencias.',
+        children: [
+          Panel(
+            _isRegister ? 'Crear cuenta cliente' : 'Iniciar sesión',
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Chip(
+                  label: const Text('Segmento Cliente · Flutter'),
+                  backgroundColor: colors.primaryContainer,
+                ),
+              ),
+              if (_isRegister) ...[
+                TextField(
+                  controller: _nameController,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(labelText: 'Nombre completo'),
+                ),
+                TextField(
+                  controller: _orgController,
+                  enabled: !_busy,
+                  decoration:
+                      const InputDecoration(labelText: 'Empresa cliente'),
+                ),
+              ],
+              TextField(
+                controller: _emailController,
+                enabled: !_busy,
+                keyboardType: TextInputType.emailAddress,
+                decoration:
+                    const InputDecoration(labelText: 'Correo corporativo'),
+              ),
+              TextField(
+                controller: _passwordController,
+                enabled: !_busy,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Contraseña'),
+              ),
+              if (_error != null)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(color: colors.error),
+                  ),
+                ),
+              PrimaryButton(
+                _busy
+                    ? 'Conectando...'
+                    : (_isRegister ? 'Registrar cuenta cliente' : 'Ingresar'),
+                onPressed: _busy ? null : _submitCredentials,
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                          _isRegister = !_isRegister;
+                          _error = null;
+                        }),
+                child: Text(
+                  _isRegister
+                      ? '¿Ya tienes cuenta? Inicia sesión'
+                      : '¿Nuevo cliente? Crear cuenta',
+                ),
+              ),
+            ],
+          ),
+          if (kDebugMode && _isLocalServer)
+            Panel(
+              'Demostración local (aislamiento multiempresa)',
+              children: [
+                const SecondaryText(
+                  'Disponible solo en entorno local de pruebas. En nube se autentica con correo y contraseña.',
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _submitDemoPin('2026'),
+                  child: const Text(
+                    'Entrar como Andrea Salazar · Logística Andina SAC',
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _submitDemoPin('7777'),
+                  child: const Text(
+                    'Entrar como Roberto Quispe · Distribuidora Pacífico SAC',
+                  ),
+                ),
+              ],
+            ),
+          Panel(
+            'Servidor backend',
+            children: [
+              SecondaryText('Actual: ${widget.api.baseUrl}'),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(() => _showServer = !_showServer),
+                  child: Text(_showServer ? 'Ocultar configuración' : 'Configurar URL'),
+                ),
+              ),
+              if (_showServer) ...[
+                TextField(
+                  controller: _urlController,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(
+                    labelText: 'URL (http://10.0.2.2:8080 o https://...)',
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          await widget.api.updateBaseUrl(_urlController.text);
+                          if (!mounted) return;
+                          setState(() => _showServer = false);
+                        },
+                  child: const Text('Guardar URL'),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
