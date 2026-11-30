@@ -24,8 +24,9 @@ class ClientAuthScreen extends StatefulWidget {
 class _ClientAuthScreenState extends State<ClientAuthScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _nameController = TextEditingController();
-  final _orgController = TextEditingController(text: 'Logística Andina SAC');
+  final _orgController = TextEditingController();
   late final TextEditingController _urlController;
 
   bool _isRegister = false;
@@ -43,6 +44,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _nameController.dispose();
     _orgController.dispose();
     _urlController.dispose();
@@ -57,6 +59,14 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   }
 
   Future<void> _submitCredentials() async {
+    if (_isRegister && (_nameController.text.trim().isEmpty ||
+        _orgController.text.trim().isEmpty ||
+        !_emailController.text.trim().contains('@') ||
+        _passwordController.text.length < 8 ||
+        _passwordController.text != _confirmPasswordController.text)) {
+      setState(() => _error = 'Completa los datos y confirma una contraseña de al menos 8 caracteres.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -145,6 +155,13 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'Contraseña'),
               ),
+              if (_isRegister)
+                TextField(
+                  controller: _confirmPasswordController,
+                  enabled: !_busy,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Confirmar contraseña'),
+                ),
               if (_error != null)
                 Container(
                   width: double.infinity,

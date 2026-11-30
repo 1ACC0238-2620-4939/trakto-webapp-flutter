@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trakto_route_flutter/app/trakto_app.dart';
@@ -58,4 +59,22 @@ void main() {
       expect(find.text('Nuevo viaje'), findsNothing);
     },
   );
+
+  testWidgets('Registro rechaza contraseñas distintas antes de enviar', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const TraktoApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('¿Nuevo cliente? Crear cuenta'));
+    await tester.tap(find.text('¿Nuevo cliente? Crear cuenta'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nombre completo'), 'Usuario de prueba');
+    await tester.enterText(find.widgetWithText(TextField, 'Empresa cliente'), 'Empresa de prueba');
+    await tester.enterText(find.widgetWithText(TextField, 'Correo corporativo'), 'prueba@example.org');
+    await tester.enterText(find.widgetWithText(TextField, 'Contraseña'), 'clave12345');
+    await tester.enterText(find.widgetWithText(TextField, 'Confirmar contraseña'), 'otra12345');
+    await tester.ensureVisible(find.text('Registrar cuenta cliente'));
+    await tester.tap(find.text('Registrar cuenta cliente'));
+    await tester.pump();
+    expect(find.textContaining('confirma una contraseña'), findsOneWidget);
+  });
 }
