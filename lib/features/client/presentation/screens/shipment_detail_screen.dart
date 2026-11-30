@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:trakto_route_flutter/core/i18n/ui_language.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/panel.dart';
@@ -12,11 +13,7 @@ import 'package:trakto_route_flutter/features/client/data/client_models.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipments_screen.dart';
 
 String displayEventTime(BuildContext context, String raw) {
-  final parsed = DateTime.tryParse(raw);
-  if (parsed == null) return raw;
-  final local = parsed.toLocal();
-  final labels = MaterialLocalizations.of(context);
-  return '${labels.formatMediumDate(local)} · ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+  return UiLanguage.date(raw);
 }
 
 class ShipmentDetailScreen extends StatefulWidget {
@@ -254,8 +251,9 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                             point: origin,
                             width: 36,
                             height: 36,
-                            child: const Icon(
+                            child: Icon(
                               Icons.trip_origin,
+                              semanticLabel: ui('Origen'),
                               color: Color(0xFF15803D),
                               size: 28,
                             ),
@@ -264,8 +262,9 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                             point: destination,
                             width: 36,
                             height: 36,
-                            child: const Icon(
+                            child: Icon(
                               Icons.flag,
+                              semanticLabel: ui('Destino'),
                               color: Color(0xFFB91C1C),
                               size: 28,
                             ),
@@ -275,8 +274,9 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                               point: lastGps,
                               width: 40,
                               height: 40,
-                              child: const Icon(
+                              child: Icon(
                                 Icons.local_shipping,
+                                semanticLabel: UiLanguage.english ? 'Last GPS position' : 'Última posición GPS',
                                 color: Color(0xFFD97706),
                                 size: 30,
                               ),
@@ -311,7 +311,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                   (inc) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.warning_amber_rounded),
-                    title: Text('${inc.title} (${inc.type} · ${inc.status})'),
+                    title: Text('${inc.title} (${ui(inc.type)} · ${ui(inc.status)})'),
                     subtitle: Text('${inc.description}\n${displayEventTime(context, inc.reportedAt)}'),
                   ),
                 ),

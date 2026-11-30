@@ -9,9 +9,40 @@ import 'package:trakto_route_flutter/features/client/data/client_models.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipments_screen.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/client_auth_screen.dart';
 import 'package:trakto_route_flutter/features/client/data/client_api_service.dart';
+import 'package:trakto_route_flutter/features/client/data/session_storage.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipment_detail_screen.dart';
 
+// Widget tests run without an Android engine/Keystore. Never use this fake in production.
+class _WidgetSessionStorage implements SessionStorage {
+  String? _value;
+  @override
+  Future<String?> read() async => _value;
+  @override
+  Future<void> write(String value) async { _value = value; }
+  @override
+  Future<void> clear() async { _value = null; }
+}
+
+ClientApiService _widgetApi() => ClientApiService(
+  sessionStorage: _WidgetSessionStorage(),
+  httpClient: MockClient((request) async {
+    throw StateError('Unexpected HTTP request in authentication widget test: ${request.method}');
+  }),
+);
+
 void main() {
+  testWidgets('Default language is English and Spanish selector works', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(TraktoApp(apiService: _widgetApi()));
+    await tester.pumpAndSettle();
+    expect(find.text('Shipment tracking'), findsOneWidget);
+    await tester.tap(find.text('Español'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seguimiento de envíos'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('trakto_ui_language_v1'), 'es_419');
+  });
+
   testWidgets('Fechas de eventos no muestran formato ISO y conservan valores inválidos', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Column(children: [
       Text(displayEventTime(context, '2026-11-30T06:29:12Z')),
@@ -64,8 +95,8 @@ void main() {
   testWidgets(
     'App cliente inicia en autenticación y no expone pantallas de transportista',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await tester.pumpWidget(const TraktoApp());
+      SharedPreferences.setMockInitialValues({'trakto_ui_language_v1': 'es_419'});
+      await tester.pumpWidget(TraktoApp(apiService: _widgetApi()));
       await tester.pumpAndSettle();
 
       expect(find.text('Seguimiento de envíos'), findsOneWidget);
@@ -78,8 +109,8 @@ void main() {
   );
 
   testWidgets('Registro rechaza contraseñas distintas antes de enviar', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const TraktoApp());
+    SharedPreferences.setMockInitialValues({'trakto_ui_language_v1': 'es_419'});
+    await tester.pumpWidget(TraktoApp(apiService: _widgetApi()));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('¿Nuevo cliente? Crear cuenta'));
     await tester.tap(find.text('¿Nuevo cliente? Crear cuenta'));

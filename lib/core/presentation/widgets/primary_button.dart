@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:trakto_route_flutter/core/i18n/ui_language.dart';
 
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton(this.label, {super.key, this.onPressed});

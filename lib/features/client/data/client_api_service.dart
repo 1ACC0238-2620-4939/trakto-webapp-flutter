@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trakto_route_flutter/features/client/data/client_models.dart';
+import 'package:trakto_route_flutter/features/client/data/session_storage.dart';
 
 class ClientApiException implements Exception {
   ClientApiException(this.message, {this.statusCode});
@@ -15,8 +16,9 @@ class ClientApiException implements Exception {
 }
 
 class ClientApiService {
-  ClientApiService({http.Client? httpClient})
-      : _client = httpClient ?? http.Client();
+  ClientApiService({http.Client? httpClient, SessionStorage? sessionStorage})
+      : _client = httpClient ?? http.Client(),
+        _storage = sessionStorage ?? AndroidSessionStorage();
 
   static const String defaultBackendUrl = String.fromEnvironment(
     'TRAKTO_BACKEND_URL',
@@ -28,6 +30,7 @@ class ClientApiService {
   static const _keyShipmentsCache = 'trakto_client_shipments_cache_v1';
 
   final http.Client _client;
+  final SessionStorage _storage;
   ClientSession? _session;
   String _baseUrl = defaultBackendUrl;
 
@@ -42,16 +45,28 @@ class ClientApiService {
     } else {
       _baseUrl = _normalizeUrl(defaultBackendUrl);
     }
-    final rawSession = prefs.getString(_keySession);
-    if (rawSession != null && rawSession.isNotEmpty) {
-      try {
-        _session = ClientSession.fromJson(
-          jsonDecode(rawSession) as Map<String, dynamic>,
-        );
-      } catch (_) {
-        _session = null;
-      }
+    // Discard legacy plaintext sessions rather than importing them.
+    if (prefs.containsKey(_keySession)) {
+      await prefs.remove(_keySession);
+      await prefs.remove(_keyShipmentsCache);
     }
+    _session = null;
+    try {
+      final raw = await _storage.read();
+      if (raw != null) {
+        final stored = jsonDecode(raw) as Map<String, dynamic>;
+        final parsed = ClientSession.fromJson(stored['session'] as Map<String, dynamic>);
+        if (stored['base'] == _baseUrl && parsed.role == 'CLIENT' &&
+            parsed.token.isNotEmpty && parsed.userId.isNotEmpty && parsed.organizationId.isNotEmpty) {
+          _session = parsed;
+        } else {
+          await _storage.clear();
+        }
+      }
+    } catch (_) {
+      _session = null;
+    }
+    if (_session == null) await prefs.remove(_keyShipmentsCache);
   }
 
   Future<void> updateBaseUrl(String rawUrl) async {
@@ -96,14 +111,29 @@ class ClientApiService {
     return _acceptClientSession(body);
   }
 
-  Future<Map<String, dynamic>> fetchCurrentTerms() =>
-      _getJsonObject('/api/v1/iam/terms/current?language=es_419');
+  Future<Map<String, dynamic>> fetchCurrentTerms({String language = 'es_419'}) =>
+      _getJsonObject('/api/v1/iam/terms/current?language=${Uri.encodeQueryComponent(language)}');
 
   Future<Map<String, dynamic>?> fetchAcceptedTerms() async {
     final res = await _send(() => _client.get(
         Uri.parse('$_baseUrl/api/v1/iam/terms/accepted'), headers: _headers()));
     if (res.statusCode == 204) return null;
     return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchTermsHistory() =>
+      _getJsonObject('/api/v1/iam/terms/history');
+
+  Future<void> acceptCurrentTerms({required String version, required String language}) async {
+    if (_session == null) throw ClientApiException('Se requiere una sesión de cliente.');
+    if (version.trim().isEmpty || !const ['es_419', 'en_US'].contains(language)) {
+      throw ClientApiException('Versión o idioma de términos inválido.');
+    }
+    await _send(() => _client.post(
+      Uri.parse('$_baseUrl/api/v1/iam/terms/accepted'),
+      headers: _headers(),
+      body: jsonEncode({'acceptTerms': true, 'version': version, 'language': language}),
+    ));
   }
 
   Future<ClientSession> demoPin(String pin) async {
@@ -120,9 +150,11 @@ class ClientApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keySession);
     await prefs.remove(_keyShipmentsCache);
+    await _storage.clear();
   }
 
   Future<List<ShipmentItem>> fetchShipments() async {
+    final owner = _session;
     final scope = _cacheScope();
     if (scope == null) throw ClientApiException('Se requiere una sesión de cliente.');
     final data = await _getJsonList('/api/v1/trips');
@@ -130,19 +162,22 @@ class ClientApiService {
         .map((e) => ShipmentItem.fromJson(e as Map<String, dynamic>))
         .toList();
     final prefs = await SharedPreferences.getInstance();
-    if (_cacheScope() == scope) {
+    if (identical(owner, _session) && _cacheScope() == scope) {
       await prefs.setString(_keyShipmentsCache, jsonEncode({
         'scope': scope,
         'items': items.map((e) => e.toJson()).toList(),
       }));
     }
+    if (!identical(owner, _session) || _cacheScope() != scope) throw ClientApiException('La sesión cambió durante la consulta.');
     return items;
   }
 
   Future<List<ShipmentItem>> loadCachedShipments() async {
+    final owner = _session;
     final scope = _cacheScope();
     if (scope == null) return const [];
     final prefs = await SharedPreferences.getInstance();
+    if (!identical(owner, _session) || _cacheScope() != scope) return const [];
     final raw = prefs.getString(_keyShipmentsCache);
     if (raw == null || raw.isEmpty) return const [];
     try {
@@ -174,6 +209,14 @@ class ClientApiService {
     return list
         .map((e) => ShipmentIncident.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<List<ShipmentIncident>> fetchIncidentHistory() async {
+    final scope = _cacheScope();
+    if (scope == null) throw ClientApiException('Se requiere una sesión de cliente.');
+    final list = await _getJsonList('/api/v1/incidents');
+    if (_cacheScope() != scope) throw ClientApiException('La sesión cambió durante la consulta.');
+    return list.map((e) => ShipmentIncident.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   Future<ClientProfile> fetchMyProfile() async {
@@ -208,8 +251,15 @@ class ClientApiService {
     if (_session?.userId != parsed.userId || _session?.organizationId != parsed.organizationId) {
       await prefs.remove(_keyShipmentsCache);
     }
+    if (parsed.userId.isEmpty || parsed.organizationId.isEmpty) {
+      throw ClientApiException('Identidad de sesión incompleta.');
+    }
+    try {
+      await _storage.write(jsonEncode({'base': _baseUrl, 'session': parsed.toJson()}));
+    } catch (_) {
+      throw ClientApiException('No se pudo proteger la sesión en este dispositivo.');
+    }
     _session = parsed;
-    await prefs.setString(_keySession, jsonEncode(parsed.toJson()));
     return parsed;
   }
 
@@ -274,8 +324,13 @@ class ClientApiService {
   }
 
   Future<http.Response> _send(Future<http.Response> Function() call) async {
+    final originalSession = _session;
+    final originalBase = _baseUrl;
     try {
       final res = await call().timeout(const Duration(seconds: 15));
+      if (!identical(originalSession, _session) || originalBase != _baseUrl) {
+        throw ClientApiException('La sesión cambió durante la consulta.');
+      }
       if (res.statusCode >= 200 && res.statusCode < 300) {
         return res;
       }

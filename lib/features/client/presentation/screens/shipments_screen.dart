@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:trakto_route_flutter/core/i18n/ui_language.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/empty_panel.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/panel.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/secondary_text.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/trakto_page.dart';
 import 'package:trakto_route_flutter/features/client/data/client_api_service.dart';
 import 'package:trakto_route_flutter/features/client/data/client_models.dart';
+import 'package:trakto_route_flutter/features/client/presentation/screens/incident_history_screen.dart';
 
 class ShipmentsScreen extends StatefulWidget {
   const ShipmentsScreen({
@@ -35,6 +37,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
   List<ShipmentItem> _shipments = const [];
   String? _statusFilter;
   String _searchQuery = '';
+  bool _historyOnly = false;
   bool _loading = false;
   bool _fromCache = false;
   String? _error;
@@ -92,6 +95,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
   List<ShipmentItem> get _filtered => filterShipments(
         _shipments,
         statusFilter: _statusFilter,
+        completedOnly: _historyOnly,
         query: _searchQuery,
       );
 
@@ -103,7 +107,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: TraktoPage(
-        'Mis envíos',
+        _historyOnly ? 'Historial de viajes' : 'Mis envíos',
         'Despachos autorizados para $orgName (acceso restringido por organización).',
         children: [
           OutlinedButton.icon(
@@ -111,17 +115,34 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
             icon: const Icon(Icons.refresh),
             label: Text(_loading ? 'Actualizando...' : 'Actualizar envíos'),
           ),
+          OutlinedButton.icon(
+            onPressed: () => setState(() {
+              _historyOnly = !_historyOnly;
+              _statusFilter = null;
+              _searchQuery = '';
+              _searchController.clear();
+            }),
+            icon: const Icon(Icons.history),
+            label: Text(_historyOnly ? 'Ver todos los envíos' : 'Historial de viajes'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => IncidentHistoryScreen(api: widget.api, onOpenShipment: widget.onOpenShipment),
+            )),
+            icon: const Icon(Icons.report_outlined),
+            label: const Text('Historial de incidencias'),
+          ),
           TextField(
             controller: _searchController,
             onChanged: (v) => setState(() => _searchQuery = v),
-            decoration: const InputDecoration(
-              labelText: 'Buscar por origen o destino',
+            decoration: InputDecoration(
+              labelText: ui('Buscar por origen o destino'),
               prefixIcon: Icon(Icons.search),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          if (!_historyOnly) Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: _statuses.map((entry) {
                 final selected = _statusFilter == entry.$1;
                 return Padding(
@@ -133,7 +154,6 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                   ),
                 );
               }).toList(),
-            ),
           ),
           if (_fromCache)
             const SecondaryText(
@@ -151,12 +171,8 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
             ),
           if (visible.isEmpty && !_loading)
             EmptyPanel(
-              _shipments.isEmpty
-                  ? 'Sin envíos autorizados'
-                  : 'Sin envíos con este filtro',
-              _shipments.isEmpty
-                  ? 'Cuando el transportista asigne un despacho a $orgName, aparecerá aquí.'
-                  : 'Prueba otro estado o limpia el texto de búsqueda.',
+              _error != null ? 'No se pudo confirmar la consulta' : _historyOnly && _searchQuery.trim().isEmpty ? 'Sin viajes finalizados' : _shipments.isEmpty ? 'Sin envíos autorizados' : 'Sin envíos con este filtro',
+              _error != null ? 'Actualiza cuando recuperes la conexión.' : _historyOnly && _searchQuery.trim().isEmpty ? 'Los viajes finalizados aparecerán aquí.' : _shipments.isEmpty ? 'Cuando el transportista asigne un despacho a $orgName, aparecerá aquí.' : 'Prueba otro estado o limpia el texto de búsqueda.',
             )
           else
             ...visible.map(
@@ -175,6 +191,7 @@ List<ShipmentItem> filterShipments(
   List<ShipmentItem> items, {
   String? statusFilter,
   String query = '',
+  bool completedOnly = false,
 }) {
   final q = query.trim().toLowerCase();
   return items.where((item) {
@@ -182,7 +199,7 @@ List<ShipmentItem> filterShipments(
     final matchesQuery = q.isEmpty ||
         item.originAddress.toLowerCase().contains(q) ||
         item.destinationAddress.toLowerCase().contains(q);
-    return matchesStatus && matchesQuery;
+    return (!completedOnly || item.status == 'COMPLETED') && matchesStatus && matchesQuery;
   }).toList();
 }
 
@@ -209,26 +226,24 @@ class _ShipmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = item.progressPercentage ??
-        (item.status == 'COMPLETED'
-            ? 100
-            : item.status == 'IN_PROGRESS'
-                ? 50
-                : 0);
+    final pct = item.progressPercentage ?? (item.status == 'COMPLETED' ? 100 : item.status == 'SCHEDULED' ? 0 : null);
     return Panel(
       item.originAddress,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Chip(label: Text(shipmentStatusLabel(item.status))),
             Text(
-              '$pct%',
+              pct == null ? 'Sin avance informado' : '$pct%',
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ],
         ),
-        LinearProgressIndicator(value: pct.clamp(0, 100) / 100.0),
+        if (pct != null) LinearProgressIndicator(value: pct.clamp(0, 100) / 100.0),
         Text(
           '→ ${item.destinationAddress}',
           style: Theme.of(context).textTheme.titleSmall,

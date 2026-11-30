@@ -215,6 +215,7 @@ class ShipmentEvent {
 class ShipmentIncident {
   const ShipmentIncident({
     required this.incidentId,
+    this.tripId = '',
     required this.type,
     required this.status,
     required this.title,
@@ -223,6 +224,7 @@ class ShipmentIncident {
   });
 
   final String incidentId;
+  final String tripId;
   final String type;
   final String status;
   final String title;
@@ -232,6 +234,7 @@ class ShipmentIncident {
   factory ShipmentIncident.fromJson(Map<String, dynamic> json) {
     return ShipmentIncident(
       incidentId: (json['incidentId'] ?? '').toString(),
+      tripId: (json['tripId'] ?? '').toString(),
       type: (json['type'] ?? '').toString(),
       status: (json['status'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),

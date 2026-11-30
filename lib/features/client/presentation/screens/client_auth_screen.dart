@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as raw show Text;
+import 'package:trakto_route_flutter/core/i18n/ui_language.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/panel.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/primary_button.dart';
 import 'package:trakto_route_flutter/core/presentation/widgets/secondary_text.dart';
@@ -12,10 +14,12 @@ class ClientAuthScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onAuthenticated,
+    this.onLanguageChange,
   });
 
   final ClientApiService api;
   final ValueChanged<ClientSession> onAuthenticated;
+  final VoidCallback? onLanguageChange;
 
   @override
   State<ClientAuthScreen> createState() => _ClientAuthScreenState();
@@ -113,12 +117,12 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
 
   Future<void> _showTerms() async {
     try {
-      final terms = await widget.api.fetchCurrentTerms();
+      final terms = await widget.api.fetchCurrentTerms(language: UiLanguage.language);
       if (!mounted) return;
       setState(() { _terms = terms; _acceptedTerms = false; });
       await showDialog<void>(context: context, builder: (context) => AlertDialog(
         title: Text('Términos · ${terms['version']}'),
-        content: SingleChildScrollView(child: Text(terms['text'] as String)),
+        content: SingleChildScrollView(child: raw.Text(terms['text'] as String)),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
       ));
     } catch (_) {
@@ -147,7 +151,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Trakto Client · Clientes')),
+      appBar: AppBar(title: const Text('Trakto Client · Clientes'), actions: [if (widget.onLanguageChange != null) TextButton(onPressed: _busy ? null : widget.onLanguageChange, child: Text(UiLanguage.english ? 'Español' : 'English'))]),
       body: TraktoPage(
         'Seguimiento de envíos',
         'Portal exclusivo para empresas clientes: consulta tus despachos, mapa en vivo e incidencias.',
@@ -166,13 +170,13 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 TextField(
                   controller: _nameController,
                   enabled: !_busy,
-                  decoration: const InputDecoration(labelText: 'Nombre completo'),
+                  decoration: InputDecoration(labelText: ui('Nombre completo')),
                 ),
                 TextField(
                   controller: _orgController,
                   enabled: !_busy,
                   decoration:
-                      const InputDecoration(labelText: 'Empresa cliente'),
+                      InputDecoration(labelText: ui('Empresa cliente')),
                 ),
               ],
               TextField(
@@ -180,20 +184,20 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 enabled: !_busy,
                 keyboardType: TextInputType.emailAddress,
                 decoration:
-                    const InputDecoration(labelText: 'Correo corporativo'),
+                    InputDecoration(labelText: ui('Correo corporativo')),
               ),
               TextField(
                 controller: _passwordController,
                 enabled: !_busy,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Contraseña'),
+                decoration: InputDecoration(labelText: ui('Contraseña')),
               ),
               if (_isRegister)
                 TextField(
                   controller: _confirmPasswordController,
                   enabled: !_busy,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Confirmar contraseña'),
+                  decoration: InputDecoration(labelText: ui('Confirmar contraseña')),
                 ),
               if (_isRegister) ...[
                 TextButton(onPressed: _busy ? null : _showTerms, child: const Text('Leer términos y condiciones')),
@@ -274,8 +278,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 TextField(
                   controller: _urlController,
                   enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'URL (http://10.0.2.2:8080 o https://...)',
+                  decoration: InputDecoration(
+                    labelText: ui('URL del backend'),
                   ),
                 ),
                 OutlinedButton(
