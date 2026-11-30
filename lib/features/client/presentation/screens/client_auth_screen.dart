@@ -40,7 +40,17 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   void initState() {
     super.initState();
     _urlController = TextEditingController(text: widget.api.baseUrl);
+    for (final controller in [_emailController, _passwordController, _confirmPasswordController, _nameController, _orgController]) {
+      controller.addListener(_refreshForm);
+    }
   }
+
+  void _refreshForm() { if (mounted) setState(() {}); }
+
+  bool get _registerReady => _acceptedTerms && _terms != null &&
+      _nameController.text.trim().isNotEmpty && _orgController.text.trim().isNotEmpty &&
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_emailController.text.trim()) &&
+      _passwordController.text.length >= 8 && _passwordController.text == _confirmPasswordController.text;
 
   @override
   void dispose() {
@@ -187,12 +197,12 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 ),
               if (_isRegister) ...[
                 TextButton(onPressed: _busy ? null : _showTerms, child: const Text('Leer términos y condiciones')),
-                CheckboxListTile(
+                Material(color: Colors.transparent, child: CheckboxListTile(
                   value: _acceptedTerms,
                   onChanged: _busy || _terms == null ? null : (value) => setState(() => _acceptedTerms = value ?? false),
                   title: const Text('Acepto los términos y condiciones'),
                   controlAffinity: ListTileControlAffinity.leading,
-                ),
+                )),
               ],
               if (_error != null)
                 Container(
@@ -211,7 +221,7 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 _busy
                     ? 'Conectando...'
                     : (_isRegister ? 'Registrar cuenta cliente' : 'Ingresar'),
-                onPressed: _busy ? null : _submitCredentials,
+                onPressed: _busy || (_isRegister && !_registerReady) ? null : _submitCredentials,
               ),
               TextButton(
                 onPressed: _busy

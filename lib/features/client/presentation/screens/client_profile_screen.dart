@@ -163,8 +163,13 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
             ),
             OutlinedButton(
               onPressed: () async {
+                final previousUrl = widget.api.baseUrl;
                 await widget.api.updateBaseUrl(_urlController.text);
                 if (!mounted) return;
+                if (previousUrl != widget.api.baseUrl) {
+                  widget.onSignedOut();
+                  return;
+                }
                 setState(() => _feedback = 'URL guardada: ${widget.api.baseUrl}');
               },
               child: const Text('Actualizar servidor'),

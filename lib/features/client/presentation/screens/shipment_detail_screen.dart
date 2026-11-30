@@ -33,6 +33,33 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
   bool _autoRefresh = false;
   String? _error;
   Timer? _timer;
+  final MapController _mapController = MapController();
+  final GlobalKey _mapKey = GlobalKey();
+  bool _mapReady = false;
+  bool _needsFit = true;
+
+  void _fitRoute() {
+    if (!_mapReady || !mounted) return;
+    final box = _mapKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final height = MediaQuery.sizeOf(context).height;
+    if (top < 0 || top + box.size.height > height) return;
+    final p = _progress;
+    final points = <LatLng>[
+      LatLng(p?.originLatitude ?? widget.shipment.originLatitude,
+          p?.originLongitude ?? widget.shipment.originLongitude),
+      LatLng(p?.destinationLatitude ?? widget.shipment.destinationLatitude,
+          p?.destinationLongitude ?? widget.shipment.destinationLongitude),
+      ...PolylineDecoder.decode(p?.routeReference),
+    ];
+    _mapController.fitCamera(CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(points),
+      padding: const EdgeInsets.all(36),
+      maxZoom: 14,
+    ));
+    _needsFit = false;
+  }
 
   @override
   void initState() {
@@ -43,6 +70,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -71,6 +99,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
         _events = results[1] as List<ShipmentEvent>;
         _incidents = results[2] as List<ShipmentIncident>;
       });
+      _needsFit = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -106,7 +136,14 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Detalle del envío')),
-      body: TraktoPage(
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (_needsFit && notification is ScrollEndNotification) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
+          }
+          return false;
+        },
+        child: TraktoPage(
         widget.shipment.originAddress,
         'Destino: ${widget.shipment.destinationAddress}',
         children: [
@@ -169,11 +206,17 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
             'Mapa de ruta (OpenStreetMap)',
             children: [
               SizedBox(
+                key: _mapKey,
                 height: 240,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: FlutterMap(
+                    mapController: _mapController,
                     options: MapOptions(
+                      onMapReady: () {
+                        _mapReady = true;
+                        WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
+                      },
                       initialCenter: center,
                       initialZoom: 7.5,
                       initialCameraFit: CameraFit.bounds(
@@ -285,7 +328,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
             ],
           ),
         ],
-      ),
+      )),
     );
   }
 }

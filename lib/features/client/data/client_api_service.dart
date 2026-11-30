@@ -56,6 +56,7 @@ class ClientApiService {
 
   Future<void> updateBaseUrl(String rawUrl) async {
     final normalized = _normalizeUrl(rawUrl);
+    if (normalized != _baseUrl) await signOut();
     _baseUrl = normalized;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyBaseUrl, normalized);
@@ -122,24 +123,32 @@ class ClientApiService {
   }
 
   Future<List<ShipmentItem>> fetchShipments() async {
+    final scope = _cacheScope();
+    if (scope == null) throw ClientApiException('Se requiere una sesión de cliente.');
     final data = await _getJsonList('/api/v1/trips');
     final items = data
         .map((e) => ShipmentItem.fromJson(e as Map<String, dynamic>))
         .toList();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _keyShipmentsCache,
-      jsonEncode(items.map((e) => e.toJson()).toList()),
-    );
+    if (_cacheScope() == scope) {
+      await prefs.setString(_keyShipmentsCache, jsonEncode({
+        'scope': scope,
+        'items': items.map((e) => e.toJson()).toList(),
+      }));
+    }
     return items;
   }
 
   Future<List<ShipmentItem>> loadCachedShipments() async {
+    final scope = _cacheScope();
+    if (scope == null) return const [];
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_keyShipmentsCache);
     if (raw == null || raw.isEmpty) return const [];
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
+      final cached = jsonDecode(raw);
+      if (cached is! Map<String, dynamic> || cached['scope'] != scope || cached['items'] is! List) return const [];
+      final list = cached['items'] as List<dynamic>;
       return list
           .map((e) => ShipmentItem.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -195,10 +204,19 @@ class ClientApiService {
         'Esta aplicación es exclusiva para clientes. Los transportistas deben usar la aplicación Android nativa.',
       );
     }
-    _session = parsed;
     final prefs = await SharedPreferences.getInstance();
+    if (_session?.userId != parsed.userId || _session?.organizationId != parsed.organizationId) {
+      await prefs.remove(_keyShipmentsCache);
+    }
+    _session = parsed;
     await prefs.setString(_keySession, jsonEncode(parsed.toJson()));
     return parsed;
+  }
+
+  String? _cacheScope() {
+    final s = _session;
+    if (s == null || s.userId.isEmpty || s.organizationId.isEmpty) return null;
+    return jsonEncode([_baseUrl, s.userId, s.organizationId]);
   }
 
   Map<String, String> _headers({bool authenticated = true}) {

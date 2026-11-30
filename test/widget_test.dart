@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trakto_route_flutter/app/trakto_app.dart';
 import 'package:trakto_route_flutter/core/utils/polyline_decoder.dart';
 import 'package:trakto_route_flutter/features/client/data/client_models.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipments_screen.dart';
+import 'package:trakto_route_flutter/features/client/presentation/screens/client_auth_screen.dart';
+import 'package:trakto_route_flutter/features/client/data/client_api_service.dart';
 
 void main() {
   test('ShipmentProgress lee la geometría del contrato y el alias anterior', () {
@@ -77,8 +81,40 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Contraseña'), 'clave12345');
     await tester.enterText(find.widgetWithText(TextField, 'Confirmar contraseña'), 'otra12345');
     await tester.ensureVisible(find.text('Registrar cuenta cliente'));
-    await tester.tap(find.text('Registrar cuenta cliente'));
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Registrar cuenta cliente')).onPressed, isNull);
+  });
+
+  testWidgets('Registro exige aceptación y se deshabilita al desmarcar', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = ClientApiService(httpClient: MockClient((request) async => http.Response(
+      '{"version":"v1","language":"es_419","text":"Términos de prueba"}', 200)));
+    await tester.pumpWidget(MaterialApp(home: ClientAuthScreen(api: api, onAuthenticated: (_) {})));
+    await tester.tap(find.text('¿Nuevo cliente? Crear cuenta'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nombre completo'), 'Usuario de prueba');
+    await tester.enterText(find.widgetWithText(TextField, 'Empresa cliente'), 'Empresa de prueba');
+    await tester.enterText(find.widgetWithText(TextField, 'Correo corporativo'), 'prueba@example.org');
+    await tester.enterText(find.widgetWithText(TextField, 'Contraseña'), 'clave12345');
+    await tester.enterText(find.widgetWithText(TextField, 'Confirmar contraseña'), 'clave12345');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Leer términos y condiciones'));
+    await tester.tap(find.text('Leer términos y condiciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Términos de prueba'), findsOneWidget);
+    await tester.tap(find.text('Cerrar'));
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, 'Registrar cuenta cliente');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
     await tester.pump();
-    expect(find.textContaining('confirma una contraseña'), findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
   });
 }
