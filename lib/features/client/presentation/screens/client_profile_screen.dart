@@ -97,6 +97,24 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
           session?.organizationName ?? 'Cliente',
           children: [
             SecondaryText('${session?.email ?? ""} · Rol ${session?.role ?? "CLIENT"}'),
+            TextButton(
+              onPressed: () async {
+                try {
+                  final terms = await widget.api.fetchAcceptedTerms();
+                  if (!context.mounted) return;
+                  await showDialog<void>(context: context, builder: (context) => AlertDialog(
+                    title: const Text('Términos aceptados'),
+                    content: SingleChildScrollView(child: Text(terms == null
+                        ? 'No existe una aceptación registrada.'
+                        : 'Versión ${terms['version']} · ${terms['acceptedAt']}\n\n${terms['text']}')),
+                    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+                  ));
+                } catch (_) {
+                  if (context.mounted) setState(() => _error = 'No se pudieron consultar los términos aceptados.');
+                }
+              },
+              child: const Text('Consultar términos aceptados'),
+            ),
             TextField(
               controller: _givenController,
               enabled: !_loading,

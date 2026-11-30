@@ -32,6 +32,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
   bool _isRegister = false;
   bool _showServer = false;
   bool _busy = false;
+  Map<String, dynamic>? _terms;
+  bool _acceptedTerms = false;
   String? _error;
 
   @override
@@ -67,6 +69,10 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       setState(() => _error = 'Completa los datos y confirma una contraseña de al menos 8 caracteres.');
       return;
     }
+    if (_isRegister && (!_acceptedTerms || _terms == null)) {
+      setState(() => _error = 'Lee y acepta los términos para registrarte.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -78,6 +84,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
               password: _passwordController.text,
               fullName: _nameController.text,
               organizationName: _orgController.text,
+              termsVersion: _terms!['version'] as String,
+              termsLanguage: _terms!['language'] as String,
             )
           : await widget.api.signIn(
               _emailController.text,
@@ -90,6 +98,21 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
       setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showTerms() async {
+    try {
+      final terms = await widget.api.fetchCurrentTerms();
+      if (!mounted) return;
+      setState(() { _terms = terms; _acceptedTerms = false; });
+      await showDialog<void>(context: context, builder: (context) => AlertDialog(
+        title: Text('Términos · ${terms['version']}'),
+        content: SingleChildScrollView(child: Text(terms['text'] as String)),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+      ));
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudieron cargar los términos. Inténtalo de nuevo.');
     }
   }
 
@@ -162,6 +185,15 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Confirmar contraseña'),
                 ),
+              if (_isRegister) ...[
+                TextButton(onPressed: _busy ? null : _showTerms, child: const Text('Leer términos y condiciones')),
+                CheckboxListTile(
+                  value: _acceptedTerms,
+                  onChanged: _busy || _terms == null ? null : (value) => setState(() => _acceptedTerms = value ?? false),
+                  title: const Text('Acepto los términos y condiciones'),
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
+              ],
               if (_error != null)
                 Container(
                   width: double.infinity,

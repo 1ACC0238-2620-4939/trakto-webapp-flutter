@@ -75,6 +75,8 @@ class ClientApiService {
     required String password,
     required String fullName,
     required String organizationName,
+    required String termsVersion,
+    required String termsLanguage,
   }) async {
     final body = await _postJson(
       '/api/v1/iam/sign-up',
@@ -84,10 +86,23 @@ class ClientApiService {
         'fullName': fullName.trim(),
         'role': 'CLIENT',
         'organizationName': organizationName.trim(),
+        'acceptTerms': true,
+        'termsVersion': termsVersion,
+        'termsLanguage': termsLanguage,
       },
       authenticated: false,
     );
     return _acceptClientSession(body);
+  }
+
+  Future<Map<String, dynamic>> fetchCurrentTerms() =>
+      _getJsonObject('/api/v1/iam/terms/current?language=es_419');
+
+  Future<Map<String, dynamic>?> fetchAcceptedTerms() async {
+    final res = await _send(() => _client.get(
+        Uri.parse('$_baseUrl/api/v1/iam/terms/accepted'), headers: _headers()));
+    if (res.statusCode == 204) return null;
+    return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
   Future<ClientSession> demoPin(String pin) async {
