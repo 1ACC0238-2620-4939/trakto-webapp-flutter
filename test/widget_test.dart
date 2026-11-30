@@ -7,6 +7,10 @@ import 'package:trakto_route_flutter/features/client/data/client_models.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipments_screen.dart';
 
 void main() {
+  test('ShipmentProgress lee la geometría del contrato y el alias anterior', () {
+    expect(ShipmentProgress.fromJson({'encodedPolyline': 'abc'}).routeReference, 'abc');
+    expect(ShipmentProgress.fromJson({'routeReference': 'legacy'}).routeReference, 'legacy');
+  });
   test('PolylineDecoder decodifica una polilínea válida', () {
     final points = PolylineDecoder.decode('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
     expect(points.length, 3);

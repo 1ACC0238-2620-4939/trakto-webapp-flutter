@@ -176,7 +176,7 @@ class ShipmentProgress {
       destinationLongitude: _toDouble(json['destinationLongitude']),
       distanceKm: json['distanceKm'] == null ? null : _toDouble(json['distanceKm']),
       durationMinutes: json['durationMinutes'] is num ? (json['durationMinutes'] as num).toInt() : null,
-      routeReference: json['routeReference']?.toString(),
+      routeReference: (json['encodedPolyline'] ?? json['routeReference'])?.toString(),
       lastLatitude: json['lastLatitude'] == null ? null : _toDouble(json['lastLatitude']),
       lastLongitude: json['lastLongitude'] == null ? null : _toDouble(json['lastLongitude']),
       lastReportedAt: json['lastReportedAt']?.toString(),
