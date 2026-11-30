@@ -95,7 +95,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
         : null;
 
     final decoded = PolylineDecoder.decode(p?.routeReference);
-    final polylinePoints = decoded.length >= 2 ? decoded : [origin, destination];
+    final polylinePoints = decoded.length >= 2 ? decoded : <LatLng>[];
     final center = lastGps ??
         LatLng(
           (origin.latitude + destination.latitude) / 2,
@@ -176,6 +176,11 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                     options: MapOptions(
                       initialCenter: center,
                       initialZoom: 7.5,
+                      initialCameraFit: CameraFit.bounds(
+                        bounds: LatLngBounds.fromPoints([origin, destination]),
+                        padding: const EdgeInsets.all(36),
+                        maxZoom: 14,
+                      ),
                     ),
                     children: [
                       TileLayer(
@@ -239,6 +244,8 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
               const SecondaryText(
                 'Verde: origen · Rojo: destino · Ámbar: última ubicación GPS real.',
               ),
+              if (polylinePoints.isEmpty)
+                const SecondaryText('Ruta vial no disponible para este envío.'),
             ],
           ),
           Panel(

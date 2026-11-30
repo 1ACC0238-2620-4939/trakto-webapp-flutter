@@ -41,6 +41,7 @@ class _TraktoAppState extends State<TraktoApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: 'Trakto Client',
       theme: traktoTheme(Brightness.light),
       darkTheme: traktoTheme(Brightness.dark),
