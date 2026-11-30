@@ -9,8 +9,17 @@ import 'package:trakto_route_flutter/features/client/data/client_models.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipments_screen.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/client_auth_screen.dart';
 import 'package:trakto_route_flutter/features/client/data/client_api_service.dart';
+import 'package:trakto_route_flutter/features/client/presentation/screens/shipment_detail_screen.dart';
 
 void main() {
+  testWidgets('Fechas de eventos no muestran formato ISO y conservan valores inválidos', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Column(children: [
+      Text(displayEventTime(context, '2026-11-30T06:29:12Z')),
+      Text(displayEventTime(context, 'fecha desconocida')),
+    ]))));
+    expect(find.textContaining('2026-11-30T'), findsNothing);
+    expect(find.text('fecha desconocida'), findsOneWidget);
+  });
   test('ShipmentProgress lee la geometría del contrato y el alias anterior', () {
     expect(ShipmentProgress.fromJson({'encodedPolyline': 'abc'}).routeReference, 'abc');
     expect(ShipmentProgress.fromJson({'routeReference': 'legacy'}).routeReference, 'legacy');

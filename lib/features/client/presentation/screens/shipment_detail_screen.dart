@@ -11,6 +11,14 @@ import 'package:trakto_route_flutter/features/client/data/client_api_service.dar
 import 'package:trakto_route_flutter/features/client/data/client_models.dart';
 import 'package:trakto_route_flutter/features/client/presentation/screens/shipments_screen.dart';
 
+String displayEventTime(BuildContext context, String raw) {
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw;
+  final local = parsed.toLocal();
+  final labels = MaterialLocalizations.of(context);
+  return '${labels.formatMediumDate(local)} · ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+}
+
 class ShipmentDetailScreen extends StatefulWidget {
   const ShipmentDetailScreen({
     super.key,
@@ -194,7 +202,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                 ),
               if (lastGps != null)
                 Text(
-                  'Última posición GPS: ${lastGps.latitude.toStringAsFixed(5)}, ${lastGps.longitude.toStringAsFixed(5)} (${p?.lastReportedAt ?? ""})',
+                  'Última posición GPS: ${lastGps.latitude.toStringAsFixed(5)}, ${lastGps.longitude.toStringAsFixed(5)} (${displayEventTime(context, p?.lastReportedAt ?? "")})',
                 )
               else
                 const SecondaryText(
@@ -304,7 +312,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.warning_amber_rounded),
                     title: Text('${inc.title} (${inc.type} · ${inc.status})'),
-                    subtitle: Text('${inc.description}\n${inc.reportedAt}'),
+                    subtitle: Text('${inc.description}\n${displayEventTime(context, inc.reportedAt)}'),
                   ),
                 ),
             ],
@@ -322,7 +330,7 @@ class _ShipmentDetailScreenState extends State<ShipmentDetailScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.timeline),
                     title: Text(evt.title),
-                    subtitle: Text('${evt.detail}\n${evt.occurredAt}'),
+                    subtitle: Text('${evt.detail}\n${displayEventTime(context, evt.occurredAt)}'),
                   ),
                 ),
             ],
